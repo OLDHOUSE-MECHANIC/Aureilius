@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Check, Image as ImageIcon, Link2, Loader2, Sparkles, Upload, WandSparkles } from 'lucide-react'
+import { Check, Globe2, Image as ImageIcon, Link2, Loader2, Lock, Sparkles, Upload, WandSparkles } from 'lucide-react'
 import Modal from './Modal'
 import Cover from './Cover'
 import { useApp } from '../state/AppContext'
@@ -24,6 +24,7 @@ export default function BookModal() {
   const [description, setDescription] = useState(original?.description || '')
   const [collections, setCollections] = useState((original?.collections || []).join(', '))
   const [tags, setTags] = useState((original?.tags || []).join(', '))
+  const [isPublic, setIsPublic] = useState(original ? original.isPublic !== false : true)
   const [coverMode, setCoverMode] = useState(original?.coverMode || (original?.cover ? 'url' : 'youtube'))
   const [coverUrl, setCoverUrl] = useState(original?.coverMode === 'url' ? original?.cover || '' : '')
   const [uploadedCover, setUploadedCover] = useState(original?.coverMode === 'upload' ? original?.cover || '' : '')
@@ -136,6 +137,7 @@ export default function BookModal() {
       notes: original?.notes || [],
       chapters: original?.chapters || [],
       rating: original?.rating || 0,
+      isPublic,
     }
     if (isEdit) updateBook(book.id, book)
     else addBook(book)
@@ -212,6 +214,20 @@ export default function BookModal() {
               onChange={(event) => setDescription(event.target.value)}
               placeholder="A few words about this narration…"
               rows={3}
+            />
+          </label>
+
+          <label className="form-share">
+            <span className="form-share-icon">{isPublic ? <Globe2 size={17} /> : <Lock size={17} />}</span>
+            <span>
+              <strong>Share in Discover</strong>
+              <em>{isPublic ? 'Others can see this book and copy it to their shelf.' : 'Only you can see this book.'}</em>
+            </span>
+            <input
+              type="checkbox"
+              className="switch"
+              checked={isPublic}
+              onChange={(event) => setIsPublic(event.target.checked)}
             />
           </label>
 

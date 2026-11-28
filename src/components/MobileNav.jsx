@@ -1,5 +1,5 @@
 import React from 'react'
-import { BarChart3, Disc3, Library, Plus, Settings2 } from 'lucide-react'
+import { BarChart3, Compass, Disc3, Library, Plus, Settings2 } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 
 export default function MobileNav() {
@@ -13,6 +13,9 @@ export default function MobileNav() {
     <nav className="mobile-nav" aria-label="Mobile navigation">
       <button className={view === 'library' && !nowPlayingOpen ? 'active' : ''} onClick={() => open('library')}>
         <Library size={20} /><span>Shelf</span>
+      </button>
+      <button className={view === 'discover' ? 'active' : ''} onClick={() => open('discover')}>
+        <Compass size={20} /><span>Discover</span>
       </button>
       <button onClick={() => setModal({ type: 'add' })}>
         <Plus size={22} /><span>Add</span>

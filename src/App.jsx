@@ -4,6 +4,7 @@ import { AppProvider, useApp } from './state/AppContext'
 import Sidebar, { Brand } from './components/Sidebar'
 import MobileNav from './components/MobileNav'
 import LibraryView from './components/LibraryView'
+import DiscoverView from './components/DiscoverView'
 import StatsView from './components/StatsView'
 import SettingsView from './components/SettingsView'
 import PlayerBar, { MiniPlayer } from './components/PlayerBar'
@@ -39,6 +40,7 @@ function Shell() {
       <main className={`app-main ${transcriptOpen && settings.showTranscript ? 'with-panel' : ''}`}>
         <div className="main-scroll">
           {view === 'library' && <LibraryView />}
+          {view === 'discover' && <DiscoverView />}
           {view === 'stats' && <StatsView />}
           {view === 'settings' && <SettingsView />}
         </div>

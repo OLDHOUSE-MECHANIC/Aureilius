@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Check, ListPlus, MoreHorizontal, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, Globe2, ListPlus, Lock, MoreHorizontal, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react'
 import Cover from './Cover'
 import { useApp } from '../state/AppContext'
 import { formatDuration, progressOf } from '../lib/utils'
@@ -7,7 +7,7 @@ import { formatDuration, progressOf } from '../lib/utils'
 export default function BookCard({ book, layout = 'grid' }) {
   const {
     currentId, isPlaying, playBook, setModal, deleteBook, toggleFinished,
-    resetProgress, addToQueue, playNext, toast,
+    resetProgress, addToQueue, playNext, toggleBookVisibility,
   } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
   const active = currentId === book.id
@@ -21,6 +21,7 @@ export default function BookCard({ book, layout = 'grid' }) {
         <Cover book={book} className="cover-card" />
         <span className="card-play"><Play size={18} fill="currentColor" /></span>
         {book.finished && <span className="card-finished"><Check size={14} /></span>}
+        {book.isPublic && <span className="card-shared" title="Shared in Discover"><Globe2 size={12} /></span>}
         {active && isPlaying && <span className="playing-bars" aria-label="Now playing"><i /><i /><i /></span>}
       </button>
       <div className="card-body">
@@ -50,13 +51,14 @@ export default function BookCard({ book, layout = 'grid' }) {
             <button onClick={action(() => toggleFinished(book.id))}><Check size={15} /> {book.finished ? 'Mark unread' : 'Mark finished'}</button>
             <button onClick={action(() => resetProgress(book.id))}><RotateCcw size={15} /> Reset progress</button>
             <button onClick={action(() => setModal({ type: 'edit', bookId: book.id }))}><Pencil size={15} /> Edit details</button>
+            <button onClick={action(() => toggleBookVisibility(book.id, !book.isPublic))}>
+              {book.isPublic ? <Lock size={15} /> : <Globe2 size={15} />}
+              {book.isPublic ? 'Make private' : 'Share in Discover'}
+            </button>
             <button
               className="danger"
               onClick={action(() => {
-                if (window.confirm(`Remove “${book.title}” from your shelf?`)) {
-                  deleteBook(book.id)
-                  toast('Removed from shelf')
-                }
+                if (window.confirm(`Remove “${book.title}” from your shelf?`)) deleteBook(book.id)
               })}
             ><Trash2 size={15} /> Remove</button>
           </div>

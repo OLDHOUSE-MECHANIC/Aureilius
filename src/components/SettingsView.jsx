@@ -1,5 +1,5 @@
-import React, { useRef } from 'react'
-import { Download, Info, Keyboard, RotateCcw, Trash2, Upload } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { Copy, Download, Globe2, Info, Keyboard, RotateCcw, Trash2, Upload, Users } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { dayKey, SLEEP_OPTIONS } from '../lib/utils'
 
@@ -13,8 +13,16 @@ function Toggle({ checked, onChange, label, hint }) {
 }
 
 export default function SettingsView() {
-  const { data, settings, setSetting, setRate, importLibrary, clearLibrary, toast, setShortcutsOpen } = useApp()
+  const {
+    data, settings, shelfToken, shelfName, renameShelf, joinShelf,
+    setSetting, setRate, importLibrary, clearLibrary, toast, setShortcutsOpen, setView,
+  } = useApp()
   const fileRef = useRef(null)
+  const [nameDraft, setNameDraft] = useState(shelfName)
+  const [joinCode, setJoinCode] = useState('')
+  const [joining, setJoining] = useState(false)
+
+  useEffect(() => { setNameDraft(shelfName) }, [shelfName])
 
   const exportLibrary = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
@@ -37,6 +45,25 @@ export default function SettingsView() {
     }
     reader.readAsText(file)
     event.target.value = ''
+  }
+
+  const copyShelfCode = async () => {
+    try {
+      await navigator.clipboard.writeText(shelfToken)
+      toast('Shelf code copied', 'success')
+    } catch {
+      toast('Select and copy the shelf code shown here')
+    }
+  }
+
+  const join = async () => {
+    setJoining(true)
+    const joined = await joinShelf(joinCode)
+    if (joined) {
+      setJoinCode('')
+      setView('library')
+    }
+    setJoining(false)
   }
 
   return (
@@ -96,6 +123,50 @@ export default function SettingsView() {
             <div><strong>Text size</strong><span>{settings.transcriptFont || 16}px</span></div>
             <input type="range" min="13" max="24" value={settings.transcriptFont || 16} onChange={(event) => setSetting('transcriptFont', Number(event.target.value))} style={{ '--fill': `${(((settings.transcriptFont || 16) - 13) / 11) * 100}%` }} />
           </label>
+        </div>
+      </section>
+
+      <section className="settings-section">
+        <h2>Your shelf</h2>
+        <div className="settings-card">
+          <label className="setting-row">
+            <div><strong>Shelf name</strong><span>Shown next to books you share in Discover.</span></div>
+            <input
+              value={nameDraft}
+              onChange={(event) => setNameDraft(event.target.value)}
+              onBlur={() => renameShelf(nameDraft)}
+              onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+              placeholder="Your name"
+              maxLength={60}
+            />
+          </label>
+          <div className="setting-row">
+            <div><strong>Shelf code</strong><span>Copy this to another device to use the same shelf.</span></div>
+            <div className="shelf-code-row">
+              <code className="shelf-code">{shelfToken || '—'}</code>
+              <button className="button button-subtle" onClick={copyShelfCode} disabled={!shelfToken}>
+                <Copy size={15} /> Copy
+              </button>
+            </div>
+          </div>
+          <div className="setting-row">
+            <div><strong>Join another shelf</strong><span>Paste a shelf code from another device. This switches this browser to that shelf.</span></div>
+            <div className="shelf-code-row">
+              <input
+                value={joinCode}
+                onChange={(event) => setJoinCode(event.target.value)}
+                placeholder="aur-xxxxxx-xxxxxx-xxxxxx"
+                spellCheck={false}
+              />
+              <button className="button button-subtle" onClick={join} disabled={joining || !joinCode.trim()}>
+                <Users size={15} /> {joining ? 'Joining…' : 'Join'}
+              </button>
+            </div>
+          </div>
+          <div className="setting-row">
+            <div><strong>Discovery</strong><span>Books are private unless you switch on “Share in Discover”. Copying a shared book makes a fresh private copy on your shelf.</span></div>
+            <Globe2 size={18} />
+          </div>
         </div>
       </section>
 

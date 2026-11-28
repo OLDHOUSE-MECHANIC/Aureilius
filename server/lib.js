@@ -11,6 +11,7 @@ export const DATA_DIR =
   process.env.AUREILIUS_DATA_DIR || process.env.AURALIS_DATA_DIR || path.join(ROOT, 'data')
 export const CACHE_DIR = path.join(DATA_DIR, 'cache')
 const LIBRARY_FILE = path.join(DATA_DIR, 'library.json')
+export const SEED_FILE = path.join(DATA_DIR, 'seed-library.json')
 
 const INFO_TTL = 45 * 60 * 1000
 const CAPTION_TTL = 12 * 60 * 60 * 1000
@@ -59,6 +60,48 @@ export async function readLibrary() {
   } catch {
     return defaultLibrary()
   }
+}
+
+function normalizeLibrary(parsed) {
+  const base = defaultLibrary()
+  return {
+    ...base,
+    ...parsed,
+    settings: { ...base.settings, ...(parsed.settings || {}) },
+    books: Array.isArray(parsed.books) ? parsed.books : [],
+    queue: Array.isArray(parsed.queue) ? parsed.queue : [],
+    listeningLog: parsed.listeningLog && typeof parsed.listeningLog === 'object' ? parsed.listeningLog : {},
+  }
+}
+
+// Old hosted installs kept one JSON shelf. Read the committed seed first, then
+// the runtime file, so a deploy can never silently erase what was saved live.
+export async function readLegacyLibrary() {
+  const sources = [SEED_FILE, LIBRARY_FILE]
+  const merged = defaultLibrary()
+  for (const file of sources) {
+    try {
+      const parsed = normalizeLibrary(JSON.parse(await fs.readFile(file, 'utf8')))
+      merged.books = [
+        ...merged.books,
+        ...parsed.books.filter((book) => book?.id && !merged.books.some((saved) => saved.id === book.id)),
+      ]
+      merged.queue = [...new Set([...merged.queue, ...parsed.queue])]
+      merged.listeningLog = { ...merged.listeningLog, ...parsed.listeningLog }
+      merged.settings = { ...merged.settings, ...parsed.settings }
+      if (parsed.displayName) merged.displayName = parsed.displayName
+    } catch {}
+  }
+  return merged
+}
+
+export async function deleteBookFromJson(bookId) {
+  const current = await readLegacyLibrary()
+  await writeLibrary({
+    ...current,
+    books: current.books.filter((book) => book.id !== bookId),
+    queue: current.queue.filter((id) => id !== bookId),
+  })
 }
 
 let writeChain = Promise.resolve()

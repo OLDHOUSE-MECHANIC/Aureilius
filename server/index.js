@@ -10,9 +10,18 @@ import {
   getStream,
   getCaptions,
   summarizeInfo,
-  readLibrary,
-  writeLibrary,
 } from './lib.js'
+import {
+  initStore,
+  getLibraryForToken,
+  saveLibraryForToken,
+  claimLegacyBooks,
+  setShelfDisplayName,
+  setBookVisibility,
+  deleteBookForToken,
+  discoverBooks,
+  copyBookToShelf,
+} from './store.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 8787
@@ -22,6 +31,13 @@ app.use(express.json({ limit: '30mb' }))
 
 const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/
 const badRequest = (res, message) => res.status(400).json({ error: message })
+const shelfToken = (req) =>
+  req.get('X-Aureilius-Token') || req.query?.token || req.body?.token || ''
+const handleStoreError = (res, err) => {
+  const status = err?.status || 500
+  if (status >= 500) console.error('[store]', err.message)
+  res.status(status).json({ error: err?.message || 'Could not save your shelf.' })
+}
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'aureilius', time: Date.now() })
@@ -135,18 +151,69 @@ app.get('/api/stream/:videoId', async (req, res) => {
   }
 })
 
-app.get('/api/library', async (_req, res) => {
-  res.json(await readLibrary())
+app.get('/api/library', async (req, res) => {
+  try {
+    res.json(await getLibraryForToken(shelfToken(req)))
+  } catch (err) {
+    handleStoreError(res, err)
+  }
 })
 
 app.put('/api/library', async (req, res) => {
   try {
-    const data = req.body
-    if (!data || !Array.isArray(data.books)) return badRequest(res, 'Invalid library payload.')
-    await writeLibrary(data)
-    res.json({ ok: true })
+    if (!req.body || !Array.isArray(req.body.books)) return badRequest(res, 'Invalid library payload.')
+    res.json(await saveLibraryForToken(shelfToken(req), req.body))
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    handleStoreError(res, err)
+  }
+})
+
+app.post('/api/shelf/claim', async (req, res) => {
+  try {
+    res.json(await claimLegacyBooks(shelfToken(req), req.body?.displayName || ''))
+  } catch (err) {
+    handleStoreError(res, err)
+  }
+})
+
+app.patch('/api/shelf', async (req, res) => {
+  try {
+    res.json(await setShelfDisplayName(shelfToken(req), req.body?.displayName))
+  } catch (err) {
+    handleStoreError(res, err)
+  }
+})
+
+app.post('/api/books/:id/visibility', async (req, res) => {
+  try {
+    res.json(await setBookVisibility(shelfToken(req), req.params.id, Boolean(req.body?.isPublic)))
+  } catch (err) {
+    handleStoreError(res, err)
+  }
+})
+
+app.delete('/api/books/:id', async (req, res) => {
+  try {
+    res.json(await deleteBookForToken(shelfToken(req), req.params.id))
+  } catch (err) {
+    handleStoreError(res, err)
+  }
+})
+
+app.get('/api/discover', async (req, res) => {
+  try {
+    const books = await discoverBooks(shelfToken(req), String(req.query.query || ''), Number(req.query.limit) || 80)
+    res.json({ books })
+  } catch (err) {
+    handleStoreError(res, err)
+  }
+})
+
+app.post('/api/discover/copy', async (req, res) => {
+  try {
+    res.json(await copyBookToShelf(shelfToken(req), req.body?.bookId, req.body?.sourceToken || ''))
+  } catch (err) {
+    handleStoreError(res, err)
   }
 })
 
@@ -157,6 +224,11 @@ if (fs.existsSync(dist)) {
 }
 
 await ensureDirs()
+try {
+  await initStore()
+} catch (error) {
+  console.error('[startup] shared storage unavailable:', error.message)
+}
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Aureilius API listening on http://localhost:${PORT}`)
 })

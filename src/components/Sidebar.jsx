@@ -1,5 +1,5 @@
 import React from 'react'
-import { AudioWaveform, BarChart3, BookOpen, Keyboard, Library, Plus, Settings2 } from 'lucide-react'
+import { AudioWaveform, BarChart3, BookOpen, Compass, Keyboard, Library, Plus, Settings2 } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { formatDuration } from '../lib/utils'
 
@@ -33,6 +33,9 @@ export default function Sidebar() {
       <nav className="side-nav" aria-label="Main">
         <button className={view === 'library' && collectionFilter === 'all' ? 'active' : ''} onClick={() => goLibrary('all')}>
           <Library size={18} /> <span>Library</span>
+        </button>
+        <button className={view === 'discover' ? 'active' : ''} onClick={() => setView('discover')}>
+          <Compass size={18} /> <span>Discover</span>
         </button>
         <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>
           <BarChart3 size={18} /> <span>Statistics</span>

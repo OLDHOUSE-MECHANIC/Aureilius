@@ -38,6 +38,19 @@ export function uid() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+export function newShelfToken() {
+  const raw = uid().replace(/-/g, '')
+  return `aur-${raw.slice(0, 6)}-${raw.slice(6, 12)}-${raw.slice(12, 18)}`
+}
+
+export function normalizeShelfCode(value = '') {
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, '')
+}
+
+export function isValidShelfCode(value = '') {
+  return /^[a-z0-9-]{8,120}$/.test(normalizeShelfCode(value))
+}
+
 export function initials(name = '') {
   return name
     .trim()

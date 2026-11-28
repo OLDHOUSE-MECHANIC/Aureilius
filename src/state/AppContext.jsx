@@ -7,12 +7,31 @@ import React, {
   useRef,
   useState,
 } from 'react'
-import { fetchCaptions, getLibrary, putLibrary } from '../lib/api'
+import {
+  fetchCaptions,
+  getLibrary,
+  putLibrary,
+  claimLegacyLibrary,
+  updateShelfName,
+  setBookPublic as setBookPublicApi,
+  deleteBookApi,
+  getDiscoverBooks,
+  copyDiscoverBook as copyDiscoverBookApi,
+} from '../lib/api'
 import { createEngine } from '../lib/playerEngine'
-import { clamp, dayKey, uid } from '../lib/utils'
+import {
+  clamp,
+  dayKey,
+  isValidShelfCode,
+  newShelfToken,
+  normalizeShelfCode,
+  uid,
+} from '../lib/utils'
 
 const AppContext = createContext(null)
 const LS_KEY = 'aureilius.library.v1'
+const TOKEN_KEY = 'aureilius.shelf.token.v1'
+const MIGRATED_KEY = 'aureilius.shelf.migrated.v1'
 
 const emptyCaptionState = (lang = 'en') => ({
   loading: false,
@@ -42,9 +61,70 @@ const emptyData = {
   },
 }
 
+function hydrateData(value = {}) {
+  return {
+    ...emptyData,
+    ...value,
+    version: 1,
+    settings: { ...emptyData.settings, ...(value.settings || {}) },
+    books: Array.isArray(value.books) ? value.books : [],
+    queue: Array.isArray(value.queue) ? value.queue : [],
+    listeningLog: value.listeningLog && typeof value.listeningLog === 'object' ? value.listeningLog : {},
+    displayName: value.displayName || '',
+  }
+}
+
+function bookSignature(book = {}) {
+  const { updatedAt, ...rest } = book
+  return JSON.stringify(rest)
+}
+
+function touchChangedBooks(previous, next) {
+  const before = new Map((previous.books || []).map((book) => [book.id, book]))
+  let changed = (next.books || []).length !== (previous.books || []).length
+  const books = (next.books || []).map((book) => {
+    const saved = before.get(book.id)
+    if (!saved || bookSignature(saved) !== bookSignature(book)) {
+      changed = true
+      return { ...book, updatedAt: Date.now() }
+    }
+    return { ...book, updatedAt: saved.updatedAt || book.updatedAt }
+  })
+  return changed ? { ...next, books } : next
+}
+
+function mergeBooks(primary = [], extras = []) {
+  const seen = new Set(primary.map((book) => book.id))
+  return [
+    ...primary,
+    ...extras.filter((book) => {
+      if (!book?.id || seen.has(book.id)) return false
+      seen.add(book.id)
+      return true
+    }).map((book) => ({ ...book, updatedAt: book.updatedAt || Date.now() })),
+  ]
+}
+
+function mergeBootData(remote, local) {
+  const base = hydrateData(remote)
+  if (!local) return base
+  return {
+    ...base,
+    books: mergeBooks(base.books, local.books),
+    queue: base.queue.length ? base.queue : local.queue,
+    listeningLog: { ...(local.listeningLog || {}), ...(base.listeningLog || {}) },
+    settings: base.books.length ? base.settings : { ...base.settings, ...(local.settings || {}) },
+    displayName: base.displayName || local.displayName || '',
+  }
+}
+
 export function AppProvider({ children }) {
   const [data, setData] = useState(emptyData)
   const [booting, setBooting] = useState(true)
+  const [shelfToken, setShelfToken] = useState('')
+  const [shelfName, setShelfName] = useState('')
+  const [discoverBooks, setDiscoverBooks] = useState([])
+  const [discoverLoading, setDiscoverLoading] = useState(false)
   const [toasts, setToasts] = useState([])
   const [view, setView] = useState('library')
   const [search, setSearch] = useState('')
@@ -84,7 +164,12 @@ export function AppProvider({ children }) {
   const fallbackRef = useRef(false)
   const captionCacheRef = useRef(new Map())
   const saveTimerRef = useRef(null)
+  const shelfTokenRef = useRef(shelfToken)
+  const shelfNameRef = useRef(shelfName)
+  const saveWarnedRef = useRef(false)
 
+  shelfTokenRef.current = shelfToken
+  shelfNameRef.current = shelfName
   dataRef.current = data
   currentIdRef.current = currentId
   currentTimeRef.current = currentTime
@@ -100,7 +185,10 @@ export function AppProvider({ children }) {
   bookRef.current = currentBook
 
   const updateData = useCallback((updater) => {
-    setData((previous) => (typeof updater === 'function' ? updater(previous) : updater))
+    setData((previous) => {
+      const next = typeof updater === 'function' ? updater(previous) : updater
+      return touchChangedBooks(previous, next)
+    })
   }, [])
 
   const toast = useCallback((message, kind = 'info') => {
@@ -113,30 +201,59 @@ export function AppProvider({ children }) {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      let loaded = null
+      let token = ''
+      try { token = normalizeShelfCode(localStorage.getItem(TOKEN_KEY) || '') } catch {}
+      if (!isValidShelfCode(token)) {
+        token = newShelfToken()
+        try { localStorage.setItem(TOKEN_KEY, token) } catch {}
+      }
+      setShelfToken(token)
+      shelfTokenRef.current = token
+
+      let local = null
       try {
-        loaded = await getLibrary()
-      } catch {
+        const raw = localStorage.getItem(LS_KEY)
+        if (raw) local = hydrateData(JSON.parse(raw))
+      } catch {}
+
+      let remote = null
+      try { remote = await getLibrary(token) } catch {}
+      if (!cancelled && remote && !(remote.books || []).length) {
         try {
-          const local = localStorage.getItem(LS_KEY)
-          if (local) loaded = JSON.parse(local)
+          await claimLegacyLibrary(token, local?.displayName || '')
+          remote = await getLibrary(token)
         } catch {}
       }
-      if (!cancelled) {
-        if (loaded && Array.isArray(loaded.books)) {
-          setData({ ...emptyData, ...loaded, settings: { ...emptyData.settings, ...(loaded.settings || {}) } })
-        }
-        setBooting(false)
+      if (cancelled) return
+
+      const migrated = (() => {
+        try { return localStorage.getItem(MIGRATED_KEY) === '1' } catch { return false }
+      })()
+      const initial = hydrateData(remote ? mergeBootData(remote, migrated ? null : local) : (local || emptyData))
+      setData(initial)
+      setShelfName(initial.displayName || '')
+      shelfNameRef.current = initial.displayName || ''
+      if (!migrated && local) {
+        try { localStorage.setItem(MIGRATED_KEY, '1') } catch {}
       }
+      setBooting(false)
     })()
     return () => { cancelled = true }
   }, [])
 
   const flushSave = useCallback(() => {
-    const snapshot = dataRef.current
+    const snapshot = { ...dataRef.current, displayName: shelfNameRef.current }
     try { localStorage.setItem(LS_KEY, JSON.stringify(snapshot)) } catch {}
-    putLibrary(snapshot).catch(() => {})
-  }, [])
+    const token = shelfTokenRef.current
+    if (!token) return
+    putLibrary(snapshot, token)
+      .then(() => { saveWarnedRef.current = false })
+      .catch(() => {
+        if (saveWarnedRef.current) return
+        saveWarnedRef.current = true
+        toast('Cloud save is unavailable — changes are on this device only.', 'error')
+      })
+  }, [toast])
 
   useEffect(() => {
     if (booting) return undefined
@@ -664,6 +781,9 @@ export function AppProvider({ children }) {
       books: previous.books.filter((book) => book.id !== id),
       queue: previous.queue.filter((queued) => queued !== id),
     }))
+    deleteBookApi(id, shelfTokenRef.current).catch(() => {
+      toast('Removed here, but the server could not confirm the delete', 'error')
+    })
     toast('Removed from your shelf')
   }, [toast, updateData])
 
@@ -764,14 +884,92 @@ export function AppProvider({ children }) {
   }, [toast, updateData])
 
   const clearLibrary = useCallback(() => {
+    const ids = dataRef.current.books.map((book) => book.id)
     updateData((previous) => ({ ...emptyData, settings: previous.settings }))
+    ids.forEach((id) => deleteBookApi(id, shelfTokenRef.current).catch(() => {}))
     toast('Shelf cleared')
+  }, [toast, updateData])
+
+  const renameShelf = useCallback((name) => {
+    const clean = String(name || '').slice(0, 60)
+    setShelfName(clean)
+    shelfNameRef.current = clean
+    updateShelfName(clean, shelfTokenRef.current).catch(() => {
+      toast('Could not rename your shelf on the server', 'error')
+    })
+  }, [toast])
+
+  const joinShelf = useCallback(async (code) => {
+    const clean = normalizeShelfCode(code)
+    if (!isValidShelfCode(clean)) {
+      toast('That shelf code does not look right', 'error')
+      return false
+    }
+    try {
+      const remote = await getLibrary(clean)
+      try {
+        localStorage.setItem(TOKEN_KEY, clean)
+        localStorage.setItem(MIGRATED_KEY, '1')
+      } catch {}
+      shelfTokenRef.current = clean
+      setShelfToken(clean)
+      const next = hydrateData(remote)
+      setData(next)
+      setShelfName(next.displayName || '')
+      shelfNameRef.current = next.displayName || ''
+      toast('Joined that shelf', 'success')
+      return true
+    } catch (error) {
+      toast(error.message || 'Could not join that shelf', 'error')
+      return false
+    }
+  }, [toast])
+
+  const loadDiscover = useCallback(async (query = '') => {
+    setDiscoverLoading(true)
+    try {
+      const result = await getDiscoverBooks(query, shelfTokenRef.current)
+      setDiscoverBooks(Array.isArray(result.books) ? result.books : [])
+    } catch (error) {
+      setDiscoverBooks([])
+      toast(error.message || 'Could not load Discover', 'error')
+    } finally {
+      setDiscoverLoading(false)
+    }
+  }, [toast])
+
+  const copyDiscoverBook = useCallback(async (book) => {
+    if (!book?.id) return null
+    try {
+      const result = await copyDiscoverBookApi(book.id, shelfTokenRef.current, book.ownerToken || '')
+      updateData((previous) => ({
+        ...previous,
+        books: [result.book, ...previous.books.filter((saved) => saved.id !== result.book.id)],
+      }))
+      toast(result.duplicate ? 'Already on your shelf' : `Copied “${result.book.title}” to your shelf`, 'success')
+      return result.book
+    } catch (error) {
+      toast(error.message || 'Could not copy that book', 'error')
+      return null
+    }
+  }, [toast, updateData])
+
+  const toggleBookVisibility = useCallback((id, isPublic) => {
+    updateData((previous) => ({
+      ...previous,
+      books: previous.books.map((book) => (book.id === id ? { ...book, isPublic } : book)),
+    }))
+    setBookPublicApi(id, isPublic, shelfTokenRef.current).catch(() => {
+      toast('Could not update sharing on the server', 'error')
+    })
   }, [toast, updateData])
 
   const value = useMemo(() => ({
     data,
     settings,
     booting,
+    shelfToken, shelfName,
+    discoverBooks, discoverLoading,
     toasts,
     view, setView,
     search, setSearch,
@@ -809,16 +1007,20 @@ export function AppProvider({ children }) {
     addNote, deleteNote, addChapter, deleteChapter,
     addToQueue, playNext, removeFromQueue, setQueue,
     importLibrary, clearLibrary,
+    renameShelf, joinShelf,
+    loadDiscover, copyDiscoverBook, toggleBookVisibility,
     toast, updateData,
   }), [
-    data, settings, booting, toasts, view, search, statusFilter, collectionFilter, sort, layout,
+    data, settings, booting, shelfToken, shelfName, discoverBooks, discoverLoading,
+    toasts, view, search, statusFilter, collectionFilter, sort, layout,
     modal, nowPlayingOpen, transcriptOpen, sidePanel, shortcutsOpen, sleepMenuOpen, speedMenuOpen,
     currentBook, currentId, isPlaying, currentTime, duration, buffered, recapTarget, captionState,
     captionLang, activeCueIndex, sleepUntil, sleepRemaining, muted, repeat, engineError,
     playBook, togglePlay, seek, skip, skipRecap, setRate, setVolume, toggleMute, setSetting,
     getNextBook, setSleep, addBook, updateBook, deleteBook, toggleFinished, resetProgress,
     addNote, deleteNote, addChapter, deleteChapter, addToQueue, playNext, removeFromQueue,
-    setQueue, importLibrary, clearLibrary, toast, updateData,
+    setQueue, importLibrary, clearLibrary, renameShelf, joinShelf,
+    loadDiscover, copyDiscoverBook, toggleBookVisibility, toast, updateData,
   ])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
