@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: aureilius
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build && mkdir -p bin && curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o bin/yt-dlp && chmod +x bin/yt-dlp
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: YT_DLP
+        value: ./bin/yt-dlp

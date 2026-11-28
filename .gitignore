@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Dependencies
 node_modules/
 
@@ -30,3 +31,12 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+=======
+node_modules/
+dist/
+data/
+bin/
+.env
+*.log
+.DS_Store
+>>>>>>> 7c01e6e (initial commit)
