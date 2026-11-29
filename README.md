@@ -1,73 +1,99 @@
 # Aureilius
 
-A quiet, focused home for YouTube audiobook narrations. Paste a link, name it, choose a cover, and Aureilius keeps your place — with synced on-screen text, notes, chapters and a real audio-only player.
+**A quiet home for the audiobooks you find on YouTube.**
 
-## Run it
+YouTube is full of beautifully narrated books, but it's a terrible place to *listen* to them. Ads, autoplay, recommendations, a video you don't need, and a progress bar that forgets where you were. Aureilius strips all of that away. Paste a link, give it a name and a cover, and it becomes a book on your shelf: audio only, with the text on screen and your place always saved.
 
-Requirements: Node 18+ and `yt-dlp` on your PATH (used only by the small API server to resolve audio streams and subtitles).
+#### Access right now at: https://aureilius.onrender.com 
 
-```bash
-npm install
-npm run dev
-```
+---
 
-Open <http://localhost:5173>. For a single-server production build:
+## Why you'll like it
 
-```bash
-npm run build
-npm start
-```
+**Just the audio.** Aureilius plays only the audio track. There's no video, no recommendations and no rabbit holes. Seeking and scrubbing work like they do in any real audiobook app.
 
-Open <http://localhost:8787>. Set `PORT` to change the API port and `YT_DLP` to point at a specific yt-dlp binary. Library data is written to `data/library.json`; subtitle/stream metadata is cached in `data/cache/`. Override the data location with `AUREILIUS_DATA_DIR`.
+**It remembers where you stopped.** Come back and you'll start a minute before you left off, with a small recap banner and a one-tap *Skip recap*. Prefer to resume exactly where you left? Change it in Settings.
 
-## Deploy to Render
+**Read along.** Captions are pulled in and cleaned up, so you get tidy lines that follow the narrator instead of YouTube's stuttering auto-captions. Tap any line to jump there. You can search the text, switch languages and change the text size.
 
-A [`render.yaml`](./render.yaml) blueprint is included. It builds the front end, downloads a current `yt-dlp` binary into `bin/`, serves everything from one Node web service, and provisions a Render Postgres database for shared shelves. Create a new **Blueprint** from your repo on Render, or copy the build/start commands into a manual Node service and add Postgres:
+**Notes and chapters at the exact second.** Capture a thought the moment you have it, or drop a chapter marker where a new section begins. Then set the sleep timer to *End of chapter* and fall asleep without losing the plot.
 
-- **Build:** `npm install && npm run build && mkdir -p bin && curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o bin/yt-dlp && chmod +x bin/yt-dlp`
-- **Start:** `npm start`
-- **Environment:** `NODE_ENV=production`, `YT_DLP=./bin/yt-dlp`, `DATABASE_URL=<Render Postgres connection string>`
-- **Health check:** `/api/health`
+**Controls that feel right.**
+Play and pause, ±10 seconds, previous and next, speed from 0.5× to 3×, volume, repeat, a queue, and a sleep timer. Media keys and lock-screen controls work too.
 
-Render sets `PORT` for you. `DATABASE_URL` is what makes shelves survive deploys and sync across devices; without it the app falls back to a single local `data/library.json`. On Render's free web plan the container filesystem is ephemeral, so do not rely on `data/library.json` there. Free Postgres instances may also expire; use a paid Postgres plan for a shelf you want to keep indefinitely. Settings → Export remains a good manual backup.
+**A shelf that's actually yours.** Organize books into collections, add tags, search, filter (all, in progress, finished, not started), sort, and switch between grid and list. A *Continue listening* strip puts your current book one tap away.
 
-Migrating the old hosted shelf: the previous Render API response was saved as `data/seed-library.json`. On first Postgres start it is copied into a legacy shelf; the first browser to open the updated app claims those books into its own shelf. Existing browser copies of `aureilius.library.v1` are merged once into the same shelf. Nothing is replaced wholesale — books are merged per id, notes/chapters/collections are unioned, deletes are tombstoned, and an older device cannot erase books saved by a newer one.
+**Listening stats.** See your week in minutes, how much of your shelf you've finished, and which collections you spend the most time in.
 
-## Sharing and discovery
+**Share only what you choose.** Books are private by default. Flip on *Share in Discover* for any book and other listeners can find it and add their own copy, with their own progress, notes and chapters. Your original is never touched, and copying never overwrites anything on someone else's shelf.
 
-Every browser has a shelf code stored locally and sent as `X-Aureilius-Token`. Use **Settings → Shelf code** on a second device to join the same shelf. You can also give your shelf a name there.
+**Designed to disappear.** Near-black backgrounds, muted greys, warm off-white type. There's a roomy desktop layout with a sidebar and a docked text panel, and a compact mobile layout with bottom navigation, a mini-player and a full-screen Now Playing view.
 
-Books start private. Switch on **Share in Discover** in the add/edit form (or a book's card menu) to make a book visible to other listeners. **Discover** lists public books from other shelves; **Add to my shelf** makes a fresh private copy with its own progress, notes and chapters. Sharing never moves a book out of your shelf, and copying never overwrites a book you already have.
+---
 
-If subtitles or audio ever stop working on Render, update the downloaded `yt-dlp` binary — YouTube changes its delivery format from time to time.
+## Getting started
 
-## What it does
+1. **Add a book.** Click **+**, paste a YouTube link, and name it. Pick a cover and a collection if you like.
+2. **Press play.** The audio starts and the text follows along.
+3. **Come back any time.** Your place, notes and chapters are waiting.
 
-- **Audio, not video.** The Node proxy extracts only the audio track from YouTube and streams it with byte-range support, so seeking works. The video is never shown. A hidden YouTube player is available as an automatic fallback if direct audio is blocked.
-- **Smart resume.** Every book remembers where you stopped. Returning starts one minute earlier (configurable, including "start exactly where I left off") with a visible recap banner and a **Skip recap** button.
-- **Synced transcript.** Timed captions are fetched, cleaned of YouTube's rolling auto-caption repeats, and displayed as lines that follow along with narration. Click any line to jump there, search within it, switch languages, or change the text size.
-- **Notes and chapters.** Save a thought at the exact current second, mark chapter points, and use the sleep timer's "End of chapter" option to stop at the next marker.
-- **Real playback controls.** Play/pause, ±10s, previous/next, speed 0.5–3×, volume/mute, repeat, queue, sleep timer, scrubbed progress with buffered indicator, media keys and lockscreen controls.
-- **A shelf, not a list.** Collections, tags, search, filters (all / in progress / finished / not started), sorting, grid/list layouts, continue-listening strip, ratings-friendly data model and JSON import/export.
-- **Private shelves, shared discoveries.** Each device joins a shelf with a code. Books stay yours until you share them in Discover; anyone can copy a shared book into their own shelf without disturbing their existing library.
-- **Two designed layouts.** A spacious desktop shell with sidebar and a docked transcript panel; a compact mobile shell with bottom navigation, mini-player and a full-screen now-playing view.
-- **Minimal palette.** Near-black backgrounds, muted greys and warm off-white. No bright accents, no clutter.
+### Use it on more than one device
+
+Your shelf is tied to a **shelf code**. To open the same shelf on your phone, go to **Settings → Shelf code** on the first device and enter that code on the second. You can also give your shelf a name there.
+
+### Your data is yours
+
+**Settings → Export** saves your whole library as a JSON file, and **Import** brings it back. It's worth exporting now and then as a backup.
+
+---
 
 ## Keyboard shortcuts
 
-| Keys | Action |
+| Key | Does |
 | --- | --- |
-| Space / K | Play or pause |
-| ← / J, → / L | Back / forward 10 seconds |
-| Shift + ← / → | Back / forward 30 seconds |
-| M | Mute |
-| [ / ] | Slower / faster |
-| T | Transcript panel |
-| N | Note at current moment |
-| S | Sleep timer |
-| F | Now playing |
-| ? | Shortcut list |
+| `Space` / `K` | Play / pause |
+| `←` / `J`, `→` / `L` | Back / forward 10 seconds |
+| `Shift` + `←` / `→` | Back / forward 30 seconds |
+| `M` | Mute |
+| `[` / `]` | Slower / faster |
+| `T` | Show or hide the text panel |
+| `N` | Add a note at this moment |
+| `S` | Sleep timer |
+| `F` | Full-screen Now Playing |
+| `?` | Show all shortcuts |
 
-## Notes on sources
+---
 
-Availability of audio streams and captions depends on YouTube and the current state of `yt-dlp`. If a video has no captions, the transcript panel says so plainly; the rest of the shelf still works. Keep `yt-dlp` updated if YouTube changes its delivery format.
+## Good to know
+
+- **It depends on YouTube.** Audio and captions come from the video itself. If a video has no captions, the text panel says so and everything else still works.
+- **Your shelf is only as permanent as where it's hosted.** On a hosted copy without a database, data can disappear when the server restarts. Export a backup if a shelf matters to you.
+- **Audio is streamed, not downloaded or stored.** Aureilius keeps your shelf data, not the recordings.
+- **Please respect creators.** Aureilius is meant for personal listening to narrations you have the right to enjoy. Support the narrators and channels you love.
+
+---
+
+## Run your own copy
+
+Aureilius is self-hosted. You'll need **Node 18+** and **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** installed.
+
+```bash
+npm install
+npm run dev        # development: open http://localhost:5173
+```
+
+```bash
+npm run build
+npm start          # production: open http://localhost:8787
+```
+
+| Setting | Purpose |
+| --- | --- |
+| `PORT` | Port to serve on (default `8787`) |
+| `YT_DLP` | Path to a specific yt-dlp binary |
+| `AUREILIUS_DATA_DIR` | Where your library and cache are stored |
+| `DATABASE_URL` | Postgres connection string. Enables shelves that survive redeploys and sync across devices, and powers Discover |
+
+Without `DATABASE_URL`, Aureilius keeps a single local library file, which is fine for personal use on your own machine.
+
+## THE END !!
