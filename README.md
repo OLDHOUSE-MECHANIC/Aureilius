@@ -4,7 +4,7 @@
 
 YouTube is full of beautifully narrated books, but it's a terrible place to *listen* to them. Ads, autoplay, recommendations, a video you don't need, and a progress bar that forgets where you were. Aureilius strips all of that away. Paste a link, give it a name and a cover, and it becomes a book on your shelf: audio only, with the text on screen and your place always saved.
 
-#### Visit Today @ https://aureilius.onrender.com/
+#### Available Now @ https://aureilius.onrender.com/
 ---
 
 ## Why you'll like it
